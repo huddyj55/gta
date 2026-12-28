@@ -170,4 +170,4 @@ export class Person {
   }
 }
 const _r = new Float32Array(4), _e = new THREE.Euler(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _d = new THREE.Vector3(), _f = new THREE.Vector3(), _g = new THREE.Vector3(), _h = new THREE.Vector3(), _k = new THREE.Vector3(), _p0 = new THREE.Vector3(), _w = new THREE.Vector3(), _n = new THREE.Matrix4(), _x = new THREE.Vector3(), _y = new THREE.Vector3(), _z = new THREE.Vector3();
-function basis(dir, hint, m) { _x.copy(dir).normalize(); _z.copy(hint).addScaledVector(_x, -hint.dot(_x)); if (_z.lengthSq() < 1e-6) _z.set(0, 1, 0).addScaledVector(_x, -_x.y); _z.normalize(); _y.crossVectors(_z, _x); return m.makeBasis(_x, _y, _z); }
+export function basis(dir, hint, m) { _x.copy(dir).normalize(); _z.copy(hint).addScaledVector(_x, -hint.dot(_x)); if (_z.lengthSq() < 1e-6) _z.set(0, 1, 0).addScaledVector(_x, -_x.y); _z.normalize(); _y.crossVectors(_z, _x); return m.makeBasis(_x, _y, _z); }

@@ -7,7 +7,7 @@ const v3 = (...a) => ({ value: new THREE.Vector3(...a) }), f1 = x => ({ value: x
 export const U = {
   uTime: f1(0), uSunDir: v3(0, 1, 0), uSunCol: v3(1, 1, 1), uZen: v3(), uHor: v3(), uGlow: v3(), uFogA: v3(), uFogB: v3(), uFogD: f1(.0011), uNight: f1(0), uLit: f1(0), uWet: f1(0), uCover: f1(.45),
   uVis: { value: blank }, uLamp: { value: dark }, uBox: { value: new THREE.Vector4(DOMAIN.x0, DOMAIN.z0, 1 / (DOMAIN.x1 - DOMAIN.x0), 1 / (DOMAIN.z1 - DOMAIN.z0)) }, uNoise: { value: blank }, uBounce: v3(),
-  uHead: v3(), uHeadDir: v3(0, 0, 1), uHeadI: f1(0), uWN: f1(0), uWL: { value: Array.from({ length: 16 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uWC: { value: Array.from({ length: 16 }, () => new THREE.Vector3()) },
+  uHead: v3(), uHeadDir: v3(0, 0, 1), uHeadI: f1(0), uFlash: { value: new THREE.Vector4(0, 0, 0, 0) }, uWN: f1(0), uWL: { value: Array.from({ length: 16 }, () => new THREE.Vector4(0, 0, 0, 0)) }, uWC: { value: Array.from({ length: 16 }, () => new THREE.Vector3()) },
 };
 /** Lamps and car lights mirrored in anything wet: long streaks towards the viewer, as on real asphalt. */
 export const GLINT = `uniform vec4 uWL[WETL]; uniform vec3 uWC[WETL]; uniform float uWN;
@@ -30,7 +30,7 @@ vWP=(modelMatrix*q).xyz; }
 #endif`;
 const FOG_F_PARS = `
 #ifdef USE_FOG
-varying vec3 vWP; uniform vec3 fogColor; uniform vec3 uFogA,uFogB,uBounce; uniform float uFogD,uTime,uLit; uniform sampler2D uVis,uLamp; uniform vec4 uBox; uniform vec3 uHead,uHeadDir; uniform float uHeadI;
+varying vec3 vWP; uniform vec3 fogColor; uniform vec3 uFogA,uFogB,uBounce; uniform float uFogD,uTime,uLit; uniform sampler2D uVis,uLamp; uniform vec4 uBox; uniform vec3 uHead,uHeadDir; uniform float uHeadI; uniform vec4 uFlash;
 #ifndef SKY_PARS
 #define SKY_PARS
 uniform vec3 uSunDir,uSunCol; uniform float uNight;
@@ -74,6 +74,7 @@ clearcoatRadiance*=.25+.75*smoothstep(0.,.7,sk);
 #endif
 #endif
 irradiance+=lamps(vWP,wN)*uLit*10.5;
+if(uFlash.w>.01){ vec3 fv=uFlash.xyz-vWP; float fd=dot(fv,fv); irradiance+=vec3(1.,.66,.30)*uFlash.w*(.22+.78*max(dot(wN,fv*inversesqrt(fd+1e-4)),0.))/(.12+fd); }
 if(uHeadI>0.){ vec3 hv=vWP-uHead; float hl=length(hv); vec3 hd=hv/max(hl,.01); float ha=smoothstep(.80,.985,dot(hd,uHeadDir))*uHeadI/(1.+hl*.06+hl*hl*.0045); irradiance+=vec3(1.,.88,.66)*ha*(.22+.78*max(dot(wN,-hd),0.)); } }
 #endif`;
   THREE.Material.prototype.onBeforeCompile = function (s) { for (const k in U) s.uniforms[k] = U[k]; };

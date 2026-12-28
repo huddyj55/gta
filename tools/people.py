@@ -306,7 +306,7 @@ def bake(name, bd, parts, size, spec):
     for pi, p in enumerate(parts):
         fr, dirs = frames_for(p.frames, bd); tr = cKDTree(p.V)
         for l, n in ((0, p.t0), (1, p.t1)):
-            V, T, lay = (*simplify(p, n * spec.get('detail', 1) if l == 0 else n), None) if p.low is None else p.low[l]; N = tnormals(V, T); _, i = tr.query(V, k=1); flip = (N * p.N[i]).sum(1) < -.2; N[flip] = p.N[i][flip]; W = p.W[i]; c = V[T].mean(1); fn = nrm(np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]])); fn = nrm(fn + nrm(N[T].mean(1)))
+            V, T, lay = (*simplify(p, n * spec.get('detail', 1) if l == 0 else n), None) if p.low is None else p.low[l]; N = tnormals(V, T); _, i = tr.query(V, k=1); flip = (N * p.N[i]).sum(1) < -.2; N[flip] = p.N[i][flip]; N = p.N[i].copy() if getattr(p, 'exact', None) is not None else N; W = p.W[i]; c = V[T].mean(1); fn = nrm(np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]])); fn = nrm(fn + nrm(N[T].mean(1)))
             if p.frames == 'top': w = W[T].mean(1); s = np.where(w[:, [B['armL'], B['foreL'], B['handL']]].sum(1) > .5, 1, np.where(w[:, [B['armR'], B['foreR'], B['handR']]].sum(1) > .5, 2, 0))
             elif p.frames == 'face': s = (W[T].mean(1)[:, B['head']] < .5).astype(int)
             elif len(fr) == 2: s = (c[:, 0] < 0).astype(int)
@@ -367,6 +367,11 @@ def bake(name, bd, parts, size, spec):
         L.append(dict(n=len(V), t=len(T), p=b(np.round(V * 16000).clip(-32767, 32767), '<i2'), nr=b(np.round(N * 127), 'i1'), uv=b(np.round(U * 65535).clip(0, 65535), '<u2'), j=b(top4, 'u1'), w=b(wi, 'u1'), ti=b(TI, 'u1'), fi=b(FI, 'u1'), i=b(T, '<u2')))
     json.dump(dict(name=name, joints=np.round(J, 4).tolist(), height=float(bd.top), hand=getattr(bd, 'hand', None), lods=L), open(f'{OUT}/{name}.json', 'w')); print(f'{name}: tris {len(out[0][4])}/{len(out[1][4])} px/m {ppm:.0f} bake {time.time() - t0:.1f}s', flush=True)
 
+def soft(p, i, w, P, Vm, Rm, dV, dR):
+    I3 = np.eye(3) * 2e-7
+    S = Rm + np.einsum('nij,nj->ni', (np.einsum('nk,nki,nkj->nij', w, dR, dV) + I3) @ np.linalg.inv(np.einsum('nk,nki,nkj->nij', w, dV, dV) + I3), P - Vm) if p.R is not p.V else P
+    return S, (p.W[i] * w[..., None]).sum(1)
+
 def raster(px, T, V, N, p, ao, c, col, nm, rgh, done, bd, spec, size):
     ys, xs, bc, ti = [], [], [], []
     for k, t in enumerate(T):
@@ -377,7 +382,9 @@ def raster(px, T, V, N, p, ao, c, col, nm, rgh, done, bd, spec, size):
     if not ys: return
     ys, xs, bc, ti = np.concatenate(ys), np.concatenate(xs), np.concatenate(bc), np.concatenate(ti); inside = np.minimum(bc.min(1), 0); dep = (V[T].mean(1) @ np.cross(c['U'], c['V']))[ti]; o = np.lexsort((dep, np.round(inside * 50))); ys, xs, bc, ti = ys[o], xs[o], bc[o], ti[o]; id_ = ys * size + xs; _, l = np.unique(id_[::-1], return_index=True); l = len(id_) - 1 - l; ys, xs, bc, ti = ys[l], xs[l], bc[l], ti[l]
     P = (V[T[ti]] * bc[..., None]).sum(1); n = nrm((N[T[ti]] * bc[..., None]).sum(1)); dd, i = cKDTree(p.V).query(P, k=7); w = 1 / (dd + 3e-3) ** 2; w /= w.sum(1, keepdims=True); hN = nrm((p.N[i] * w[..., None]).sum(1)); A = np.maximum((ao[i] * w).sum(1), .62 if p.name in ('collar', 'beard', 'hat') else 0); Vm = (p.V[i] * w[..., None]).sum(1); Rm = (p.R[i] * w[..., None]).sum(1); dV = p.V[i] - Vm[:, None]; dR = p.R[i] - Rm[:, None]; I3 = np.eye(3) * 2e-7
-    S = Rm + np.einsum('nij,nj->ni', (np.einsum('nk,nki,nkj->nij', w, dR, dV) + I3) @ np.linalg.inv(np.einsum('nk,nki,nkj->nij', w, dV, dV) + I3), P - Vm) if p.R is not p.V else P; W = (p.W[i] * w[..., None]).sum(1)
+    if getattr(p, 'exact', None) is not None:  # hard surfaces: true normals, wear by distance to the nearest edge, shade traced per pixel
+        hN = n; k = 20; h = nrm(nrm(np.random.default_rng(5).normal(size=(len(P), k, 3))) + n[:, None] * 1.02); A = 1 - p.rm.intersects_any(np.repeat(P + n * .00025, k, 0), h.reshape(-1, 3)).reshape(-1, k).mean(1) * .85; W = (p.W[i] * w[..., None]).sum(1); W[:, 0] = np.exp(-(p.exact.query(P)[0] / .0011) ** 1.2); S = P
+    else: S, W = soft(p, i, w, P, Vm, Rm, dV, dR)
     cl, h, rg = p.paint(bd, S, hN, W); U = c['U'] - n * (n @ c['U'])[:, None]; Vv = c['V'] - n * (n @ c['V'])[:, None]
     if h is not None:
         e = spec.get('eps', .0012); tu, tv = nrm(U), nrm(Vv); du = (p.paint(bd, S + tu * e, hN, W, True) - h) / e; dv = (p.paint(bd, S + tv * e, hN, W, True) - h) / e; hN = nrm(hN - tu * du[:, None].clip(-1.2, 1.2) - tv * dv[:, None].clip(-1.2, 1.2))
