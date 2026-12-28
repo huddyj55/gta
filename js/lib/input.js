@@ -1,0 +1,67 @@
+// One input layer for controller, keyboard and mouse, and touch. The last device used decides which prompts appear.
+import { clamp } from './util.js';
+const dead = (x, y, d = .16) => { const l = Math.hypot(x, y); if (l < d) return [0, 0]; const k = Math.min(1, (l - d) / (.96 - d)) / l; return [x * k, y * k]; };
+const KEY = { up: ['KeyW', 'ArrowUp'], down: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'], sprint: ['ShiftLeft', 'ShiftRight'], jump: ['Space'], handbrake: ['Space'], enter: ['KeyF', 'Enter'], act: ['KeyE'], reload: ['KeyR'], radio: ['KeyR'], next: ['KeyQ'], horn: ['KeyH'], back: ['KeyC'], map: ['KeyM', 'Tab'], pause: ['Escape', 'KeyP'], cam: ['KeyV'], lights: ['KeyL'] };
+//              standard gamepad buttons
+const n_ = (...l) => l.map(b => typeof b === 'number' ? { b } : b), RAW = { // where things usually are when a browser gives no standard layout
+  usb: { b: n_(1, 2, 0, 3, 4, 5, 6, 7, 8, 9, 10, 11, { a: 9, v: -1 }, { a: 9, v: .143 }, { a: 9, v: .714 }, { a: 9, v: -.429 }, 12), a: [{ a: 0, s: 1 }, { a: 1, s: 1 }, { a: 2, s: 1 }, { a: 5, s: 1, alt: 3 }] },
+  xpad: { b: n_(0, 1, 2, 3, 4, 5, { a: 2, r: -1, p: 1 }, { a: 5, r: -1, p: 1 }, 6, 7, 9, 10, { a: 7, v: -1 }, { a: 7, v: 1 }, { a: 6, v: -1 }, { a: 6, v: 1 }, 8), a: [{ a: 0, s: 1 }, { a: 1, s: 1 }, { a: 3, s: 1 }, { a: 4, s: 1 }] },
+};
+const PAD = { foot: { sprint: 0, melee: 1, jump: 2, enter: 3, prev: 4, next: 5, aim: 6, fire: 7, map: 8, pause: 9, reload: 1, back: 11, act: 13, cam: 12 }, car: { handbrake: 0, handbrake2: 5, enter: 3, brake: 6, gas: 7, map: 8, pause: 9, horn: 10, back: 11, radio: 15, radioPrev: 14, cam: 12, act: 13, lights: 2 } };
+const GLYPH = { xbox: ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'LS', 'RS', '↑', '↓', '←', '→'], ps: ['✕', '○', '□', '△', 'L1', 'R1', 'L2', 'R2', 'Share', 'Options', 'L3', 'R3', '↑', '↓', '←', '→'], nin: ['B', 'A', 'Y', 'X', 'L', 'R', 'ZL', 'ZR', '−', '+', 'LS', 'RS', '↑', '↓', '←', '→'] };
+const KBNAME = { sprint: 'Shift', jump: 'Space', handbrake: 'Space', enter: 'F', act: 'E', reload: 'R', radio: 'R', next: 'Q', horn: 'H', back: 'C', map: 'M', pause: 'Esc', cam: 'V', aim: 'Right mouse', fire: 'Left mouse', gas: 'W', brake: 'S', lights: 'L', accept: 'Enter', cancel: 'Esc', melee: 'Left mouse' };
+
+export class Input {
+  constructor(el) {
+    this.el = el; this.device = matchMedia('(pointer: coarse)').matches ? 'touch' : 'kb'; this.keys = new Set(); this.hit = new Set(); this.mode = 'foot'; this.mx = this.my = 0; this.look = [0, 0]; this.move = [0, 0]; this.gas = this.brake = 0; this.now = {}; this.was = {}; this.mouse = [false, false, false]; this.nav = []; this.maps = {}; this.sens = 1; this.invert = false; this.rumbleOn = true; this.padKind = 'xbox'; this.listeners = []; this.touch = { move: [0, 0], look: [0, 0], b: {} }; this.menu = true; this.navT = 0; this.wheel = 0;
+    addEventListener('keydown', e => { if (e.target.matches?.('input,textarea,select')) return; if (['Tab', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault(); if (!e.repeat) this.hit.add(e.code); this.keys.add(e.code); this.use('kb'); if (this.menu) { const n = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Enter: 'ok', Space: 'ok', Escape: 'back', Backspace: 'back', KeyM: 'map', Tab: 'map' }[e.code]; if (n) this.nav.push(n); } });
+    addEventListener('keyup', e => this.keys.delete(e.code)); addEventListener('blur', () => { this.keys.clear(); this.mouse = [false, false, false]; });
+    el.addEventListener('mousedown', e => { this.use('kb'); this.mouse[e.button] = true; if (!this.menu && !this.locked) this.lock(); }); addEventListener('mouseup', e => this.mouse[e.button] = false); el.addEventListener('contextmenu', e => e.preventDefault());
+    addEventListener('mousemove', e => { if (this.locked || (!this.menu && e.buttons)) { this.mx += e.movementX; this.my += e.movementY; if (Math.abs(e.movementX) + Math.abs(e.movementY) > 2) this.use('kb'); } }); el.addEventListener('wheel', e => { this.wheel += Math.sign(e.deltaY); }, { passive: true });
+    document.addEventListener('pointerlockchange', () => { const was = this.locked; this.locked = document.pointerLockElement === el; if (was && !this.locked && !this.menu) this.onUnlock?.(); });
+    addEventListener('gamepadconnected', e => { this.padSeen = true; this.onPad?.(e.gamepad.id, true); }); addEventListener('gamepaddisconnected', e => this.onPad?.(e.gamepad.id, false)); this.touchUI = null;
+  }
+  use(d) { if (this.device !== d) { this.device = d; this.onDevice?.(d); } }
+  lock() { if (this.device === 'touch' || !this.el.requestPointerLock) return; try { const p = this.el.requestPointerLock(); p?.catch?.(() => {}); } catch { /* the viewer may refuse; dragging still turns the camera */ } }
+  unlock() { if (document.pointerLockElement) document.exitPointerLock(); }
+  raw() { let l; try { l = navigator.getGamepads?.() || []; this.padBlocked = !navigator.getGamepads; } catch { this.padBlocked = true; return null; } let best = null; for (const p of l) if (p && p.connected && p.buttons.length > 9) { if (p.index === this.padIndex) return p; best ??= p; } if (best) { this.padIndex = best.index; const id = best.id.toLowerCase(); this.padKind = /xbox|xinput|045e/.test(id) ? 'xbox' : /054c|dualsense|dualshock|playstation|^wireless controller/.test(id) ? 'ps' : /057e|nintendo|switch|joy-con/.test(id) ? 'nin' : 'xbox'; } return best; }
+  pad() { const p = this.raw(); return p && this.view(p); }
+  /** Some controllers arrive without the standard layout. Read those through a map: the player's own, or the usual order for their kind. */
+  view(p) {
+    const m = this.maps[p.id] || (p.mapping === 'standard' ? null : /x-?box|xinput|045e/i.test(p.id) ? RAW.xpad : RAW.usb); if (!m) return p; const rd = s => { if (!s) return 0; if (s.b !== undefined) { const q = p.buttons[s.b]; return q ? Math.max(q.value || 0, q.pressed ? 1 : 0) : 0; } const v = p.axes[s.a] ?? 0; return s.v !== undefined ? +(Math.abs(v - s.v) < .13) : clamp((v - s.r) / (s.p - s.r)); };
+    const V = this.vw ??= { axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ value: 0, pressed: false })) }; V.id = p.id; V.index = p.index; V.vibrationActuator = p.vibrationActuator; for (let i = 0; i < 17; i++) { const v = rd(m.b[i]); V.buttons[i].value = v; V.buttons[i].pressed = v > .5; } for (let i = 0; i < 4; i++) { const s = m.a[i], k = s && s.a >= p.axes.length ? s.alt : s?.a; V.axes[i] = s && k !== undefined ? clamp(((p.axes[k] ?? 0) - (s.r || 0)) * s.s, -1, 1) : 0; } return V;
+  }
+  /** Read every device once per frame. */
+  poll(dt) {
+    this.was = this.now; const n = this.now = {}, k = c => KEY[c]?.some(x => this.keys.has(x)), h = c => KEY[c]?.some(x => this.hit.has(x)); let mx = (k('right') ? 1 : 0) - (k('left') ? 1 : 0), my = (k('up') ? 1 : 0) - (k('down') ? 1 : 0); this.look[0] = this.mx * .0022 * this.sens; this.look[1] = this.my * .0022 * this.sens * (this.invert ? -1 : 1); this.mx = this.my = 0; for (const c in KEY) n[c] = k(c) || h(c);
+    if (this.menu) { for (const c in KEY) n[c] = false; mx = my = 0; } n.fire = this.mouse[0] && !this.menu; n.aim = this.mouse[2] && !this.menu; n.melee = n.fire; this.gas = my > 0 ? 1 : 0; this.brake = my < 0 ? 1 : 0; for (let i = 1; i < 6; i++) n['w' + i] = this.hit.has('Digit' + i); n.wheel = this.wheel; this.wheel = 0;
+    const p = this.pad(); this.padOn = !!p; if (p) {
+      const b = i => p.buttons[i]?.value > .35 || p.buttons[i]?.pressed, a = p.axes, [lx, ly] = dead(a[0] || 0, a[1] || 0), [rx, ry] = dead(a[2] || 0, a[3] || 0, .14), M = PAD[this.mode], any = p.buttons.some(q => q.pressed || q.value > .4) || Math.abs(lx) + Math.abs(ly) + Math.abs(rx) + Math.abs(ry) > .2; if (any) this.use('pad');
+      if (this.menu) { const d = b(12) || ly < -.6 ? 'up' : b(13) || ly > .6 ? 'down' : b(14) || lx < -.6 ? 'left' : b(15) || lx > .6 ? 'right' : null; if (d) { if (this.navD !== d) { this.nav.push(d); this.navT = .38; } else if ((this.navT -= dt) < 0) { this.nav.push(d); this.navT = .11; } } this.navD = d; for (const [i, q] of [[0, 'ok'], [1, 'back'], [9, 'start'], [8, 'map'], [4, 'prev'], [5, 'next']]) { if (b(i) && !this.pw?.[i]) this.nav.push(q); } this.padScroll = ry; }
+      else { if (Math.abs(lx) + Math.abs(ly) > .02) { mx = lx; my = -ly; } const cv = v => Math.sign(v) * Math.abs(v) ** 1.7, s = this.mode === 'car' ? 2.6 : n.aim || b(6) ? 1.75 : 3.3; this.look[0] += cv(rx) * s * dt * this.sens; this.look[1] += cv(ry) * s * .72 * dt * this.sens * (this.invert ? -1 : 1); this.lookPad = Math.abs(rx) + Math.abs(ry) > .05; for (const c in M) if (c !== 'handbrake2') n[c] = n[c] || b(M[c]); if (this.mode === 'car') { n.handbrake = n.handbrake || b(5); this.gas = Math.max(this.gas * (this.device === 'kb'), p.buttons[7]?.value || 0); this.brake = Math.max(this.brake * (this.device === 'kb'), p.buttons[6]?.value || 0); } n.dl = b(14); n.dr = b(15); }
+      this.pw = p.buttons.map((_, i) => b(i));
+    }
+    const T = this.touch; if (this.device === 'touch' && !this.menu) { mx = T.move[0]; my = T.move[1]; this.look[0] += T.look[0]; this.look[1] += T.look[1]; T.look[0] = T.look[1] = 0; for (const c in T.b) if (T.b[c]) n[c] = true; this.gas = T.b.gas ? 1 : 0; this.brake = T.b.brake ? 1 : 0; if (Math.hypot(mx, my) > .93 && T.run) n.sprint = true; }
+    const l = Math.hypot(mx, my); if (l > 1) { mx /= l; my /= l; } this.move[0] = mx; this.move[1] = my; this.hit.clear();
+  }
+  down(a) { return !!this.now[a]; }
+  pressed(a) { return !!this.now[a] && !this.was[a]; }
+  takeNav() { const n = this.nav; this.nav = []; return n; }
+  /** Controller rumble: strong motor, weak motor, seconds. */
+  rumble(s, w, t) { if (!this.rumbleOn || this.device !== 'pad') return; const p = this.pad(), v = p?.vibrationActuator; if (!v) return; const now = performance.now(); if (this.rEnd > now && s + w < (this.rAmt || 0) * .9) return; this.rEnd = now + t * 1000; this.rAmt = s + w; try { v.playEffect?.('dual-rumble', { startDelay: 0, duration: t * 1000, strongMagnitude: clamp(s), weakMagnitude: clamp(w) })?.catch?.(() => {}); } catch { /* no motors */ } }
+  /** Small picture of the button for an action on the device in use. */
+  glyph(a, mode = this.mode) { const e = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c])); if (this.device === 'pad') { const i = a === 'accept' ? 0 : a === 'cancel' ? 1 : a === 'move' ? 10 : a === 'look' ? 11 : a === 'steer' ? 10 : PAD[mode][a] ?? PAD.foot[a] ?? 0, t = GLYPH[this.padKind][i]; return `<kbd class="pad p${i} ${this.padKind}">${e(t)}</kbd>`; } if (this.device === 'touch') return `<kbd class="tap">${e({ enter: 'Door', act: 'Use', fire: 'Fire', aim: 'Aim', accept: 'Tap', map: 'Map' }[a] || a)}</kbd>`; return `<kbd>${e(a === 'move' || a === 'steer' ? 'WASD' : a === 'look' ? 'Mouse' : KBNAME[a] || a)}</kbd>`; }
+}
+
+/** On-screen controls for phones and tablets. */
+export class TouchPad {
+  constructor(inp, root) {
+    this.inp = inp; this.root = root; root.innerHTML = `<div class="tz"></div><div class="stick" hidden><i></i></div><div class="tb bfoot"><button data-b="fire" class="wide">Fire</button><button data-b="aim">Aim</button><button data-b="jump">Jump</button><button data-b="enter">Door</button><button data-b="act">Use</button><button data-b="next">Swap</button></div><div class="tb bcar"><button data-b="gas" class="wide">Go</button><button data-b="brake">Stop</button><button data-b="handbrake">Slide</button><button data-b="enter">Door</button><button data-b="horn">Horn</button><button data-b="radio">Radio</button></div>`;
+    const z = root.querySelector('.tz'), st = root.querySelector('.stick'), nub = st.firstChild, T = inp.touch, R = 52; let mv = null, lk = null, ox = 0, oy = 0, lx = 0, ly = 0;
+    z.addEventListener('pointerdown', e => { inp.use('touch'); z.setPointerCapture?.(e.pointerId); if (e.clientX < innerWidth * .45 && mv === null) { mv = e.pointerId; ox = e.clientX; oy = e.clientY; st.hidden = false; st.style.transform = `translate(${ox - 60}px,${oy - 60}px)`; nub.style.transform = ''; } else if (lk === null) { lk = e.pointerId; lx = e.clientX; ly = e.clientY; } });
+    z.addEventListener('pointermove', e => { if (e.pointerId === mv) { let x = e.clientX - ox, y = e.clientY - oy; const l = Math.hypot(x, y); if (l > R) { x *= R / l; y *= R / l; } nub.style.transform = `translate(${x}px,${y}px)`; T.move[0] = x / R; T.move[1] = -y / R; T.run = l > R * 1.25; } else if (e.pointerId === lk) { T.look[0] += (e.clientX - lx) * .0062 * inp.sens; T.look[1] += (e.clientY - ly) * .0052 * inp.sens; lx = e.clientX; ly = e.clientY; } });
+    const up = e => { if (e.pointerId === mv) { mv = null; T.move[0] = T.move[1] = 0; T.run = false; st.hidden = true; } if (e.pointerId === lk) lk = null; }; z.addEventListener('pointerup', up); z.addEventListener('pointercancel', up);
+    for (const b of root.querySelectorAll('[data-b]')) { const on = v => e => { e.preventDefault(); inp.use('touch'); if (b.dataset.b === 'aim') { if (v) { T.b.aim = !T.b.aim; b.classList.toggle('on', T.b.aim); } return; } T.b[b.dataset.b] = v; b.classList.toggle('on', v); }; b.addEventListener('pointerdown', on(true)); b.addEventListener('pointerup', on(false)); b.addEventListener('pointercancel', on(false)); b.addEventListener('pointerleave', on(false)); }
+  }
+  show(on, mode) { this.root.hidden = !on; this.root.dataset.mode = mode; }
+}

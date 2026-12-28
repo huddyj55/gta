@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Low Season</title>
+<meta name="claude:search" content="Low Season is an original open-world driving and crime game, in the spirit of GTA, set in Porto Verano, a faded seaside resort in November 1979. Play as Pina, a hotel driver chasing unpaid wages: drive seven cars, explore on foot, take story jobs, race, run a taxi, outrun patrols. Golden autumn light, stucco facades, a closed pier, neon on wet streets. 3D in the browser; works with a game controller, keyboard and mouse, or touch.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Limelight&family=Michroma&family=Rammetto+One&family=Saira:wght@400;500;600;700&family=Saira+Semi+Condensed:wght@500;600;700&family=Yellowtail&display=swap">
+<link rel="stylesheet" href="css/ui.css">
+</head>
+<body>
+<canvas id="view" tabindex="0" aria-label="Game view"></canvas>
+<div id="touch" hidden></div>
+<div id="hud" hidden></div>
+<div id="screen">
+  <section id="loading">
+    <p id="loadname">Low Season</p>
+    <div id="bar"><i></i></div>
+    <p id="loadmsg">Opening the town</p>
+  </section>
+</div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.min.js"}}</script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
