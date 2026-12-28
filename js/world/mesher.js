@@ -7,13 +7,13 @@ export const shade = (c, k) => hex(c).map(v => clamp(v * k, 0, 255));
 
 export class Mesher {
   constructor(n = 512) { this.n = 0; this.m = 0; this.cap(n); this.ox = this.oy = this.oz = 0; this.c = 1; this.s = 0; this.mirror = 1; this.seed = 0; }
-  cap(n) { const g = (A, o, k) => { const a = new A(n * k); if (o) a.set(o); return a; }; this.P = g(Float32Array, this.P, 3); this.N = g(Int8Array, this.N, 4); this.C = g(Uint8Array, this.C, 4); this.K = g(Uint8Array, this.K, 4); this.T = g(Int16Array, this.T, 2); this.I = g(Uint32Array, this.I, 3); this.max = n; }
+  cap(n) { const g = (A, o, k) => { const a = new A(n * k); if (o) a.set(o); return a; }; this.P = g(Float32Array, this.P, 3); this.N = g(Int8Array, this.N, 4); this.C = g(Uint8Array, this.C, 4); this.K = g(Uint8Array, this.K, 4); this.T = g(Int16Array, this.T, 2); this.I = this.I && this.I.length >= n * 3 ? this.I : g(Uint32Array, this.I, 3); this.max = n; }
   at(x, y, z, yaw = 0) { this.ox = x; this.oy = y; this.oz = z; this.c = Math.cos(yaw); this.s = Math.sin(yaw); if (this.e) { this.e.at(x, y, z, yaw); } return this; }
   v(x, y, z, nx, ny, nz, l, col, u, v, ao = 1, fl = 0) {
     if (this.n >= this.max - 1) this.cap(this.max * 2); const i = this.n++, a = i * 3, b = i * 4, { c, s } = this; this.P[a] = this.ox + x * c + z * s; this.P[a + 1] = this.oy + y; this.P[a + 2] = this.oz - x * s + z * c;
     this.N[b] = (nx * c + nz * s) * 127; this.N[b + 1] = ny * 127; this.N[b + 2] = (-nx * s + nz * c) * 127; this.C[b] = col[0]; this.C[b + 1] = col[1]; this.C[b + 2] = col[2]; this.C[b + 3] = 255; this.K[b] = l; this.K[b + 1] = ao * 255; this.K[b + 2] = this.seed * 255; this.K[b + 3] = fl; this.T[i * 2] = clamp(u * 128, -32767, 32767); this.T[i * 2 + 1] = clamp(v * 128, -32767, 32767); return i;
   }
-  tri(a, b, c) { if (this.m >= this.max * 3 - 3) { const o = this.I; this.I = new Uint32Array(o.length * 2); this.I.set(o); } this.I[this.m++] = a; this.I[this.m++] = b; this.I[this.m++] = c; }
+  tri(a, b, c) { if (this.m > this.I.length - 3) { const o = this.I; this.I = new Uint32Array(o.length * 2); this.I.set(o); } this.I[this.m++] = a; this.I[this.m++] = b; this.I[this.m++] = c; }
   /** Four corners counter-clockwise from outside. uv in metres, or [u0,v0,u1,v1]. */
   quad(a, b, c, d, layer, col, o = {}) {
     col = hex(col); const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], wx = d[0] - a[0], wy = d[1] - a[1], wz = d[2] - a[2]; const px = c[0] - a[0], py = c[1] - a[1], pz = c[2] - a[2], qx = d[0] - b[0], qy = d[1] - b[1], qz = d[2] - b[2]; let nx = py * qz - pz * qy, ny = pz * qx - px * qz, nz = px * qy - py * qx; const q = 1 / (Math.hypot(nx, ny, nz) || 1); nx *= q; ny *= q; nz *= q; const l = L[layer], W = Math.hypot(ux, uy, uz), H = Math.hypot(wx, wy, wz), [u0, v0, u1, v1] = o.uv || [0, 0, W, H], ao = o.ao ?? 1, at = o.aoTop ?? ao, f = o.fl || 0;

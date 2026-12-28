@@ -17,6 +17,8 @@ Then open http://localhost:8000. There is nothing to install or build. You need 
 
 ### Controls
 
+To skid, tap the handbrake while turning, then hold the slide on the accelerator and steer the angle. Handbrake, accelerator and full lock from a standstill does doughnuts.
+
 Plays with a controller (Xbox, PlayStation, Switch or generic), keyboard and mouse, or touch. Click once in the page, then press any button on the controller. The full list is in the game under Controls.
 
 ### What's where

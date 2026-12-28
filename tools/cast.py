@@ -159,7 +159,15 @@ MIX = lambda sex, age, mus='average', wt='average', c=.72, a=.18, s=.10: {f'cauc
 def blend(*ms): r = {}; [r.__setitem__(k, r.get(k, 0) + v * w) for m, w in ms for k, v in m.items()]; return r
 def person(mix, h):
     bd = Body(mix, h); q = np.unique(bd.eF[0]); bd.eye_r = np.linalg.norm(bd.V[q] - bd.eyes[0], axis=1).max(); bd.hem = bd.J['hips'][1] + .02; bd.waist = bd.J['spine'][1] + .02; bd.belt = bd.J['spine'][1]; return bd
-def face(bd, tone, iris='#4a3524', cut=None, **k): return [head(bd, (cut if cut is not None else bd.J['neck'][1] - .085), paint=skin(tone, **k)), hands(bd, paint=skin(tone)), eyes(bd, paint=eye(iris))]
+def groom(bd, parts, civ_=True):
+    """Hair and beards get locks; how long and how many depends on the cut."""
+    out = list(parts); k = .62 if civ_ else 1.
+    for i, p in enumerate(parts):
+        if p.name == 'hair' and not any(q.name == 'hat' and q.V[:, 1].max() > p.V[:, 1].max() - .02 for q in parts): out.append(locks(bd, p, int((230 if p.hangs else 190) * k), (.06, .12) if p.hangs else (.028, .062), (.017, .032) if p.hangs else (.012, .022), lift=.004 if p.hangs else .003, straggle=.22 if p.hangs else .30, seed=i + 3))
+        elif p.name == 'hair': out.append(locks(bd, p, int(70 * k), (.02, .045), (.010, .018), lift=.002, seed=i + 3))
+        elif p.name == 'beard': out.append(locks(bd, p, int((150 if p.t0 > 300 else 60) * k), (.012, .030), (.007, .013), lift=.0015, straggle=.25, steps=4, short=True, seed=i + 3))
+    return out
+def face(bd, tone, iris='#4a3524', cut=None, **k): return [head(bd, (cut if cut is not None else bd.J['neck'][1] - .085), paint=skin(tone, **k)), hands(bd, paint=skin(tone)), eyes(bd, paint=eye(iris)), mouth(bd)]
 cv = lambda *ps: [(p.V, p.T) for p in ps]
 CAST = {}
 def cast(f): CAST[f.__name__] = f; return f
@@ -168,18 +176,18 @@ def cast(f): CAST[f.__name__] = f; return f
 def pina():
     bd = person(blend((MIX('female', 'young', 'average', 'average', .7, .2, .1), .56), (MIX('female', 'young', 'average', 'min', .7, .2, .1), .34), (MIX('female', 'young', 'max', 'min', .7, .2, .1), .10)), 1.70); bd.hem = bd.J['hips'][1] + .045
     b = pants(bd, bd.waist, flare=.032, knee=.002, tint=0, paint=denim()); t = top(bd, bd.hem, ease=.013, expand=.09, pin_cuffs=True, pin_hem=True, sleeve=.965, colliders=cv(b), paint=track('#a23327', '#e9e0ce', '#7d251c'))
-    c = collar(bd, t, 'fold', h=.040, spread=.036, gap=.42, point=.010, paint=plain('#94301f')); r = collar(bd, t, 'roll', h=.058, paint=RIB('#e6dcc6'))
+    c = collar(bd, t, 'fold', h=.040, spread=.036, gap=.42, point=.010, paint=plain('#94301f')); r = collar(bd, t, 'roll', h=.040, paint=RIB('#e6dcc6'))
     hr = hull(bd, PARTED, lambda az, v, d: .021 + .011 * np.exp(-((d - 180) / 70) ** 2) + .006 * np.sin(np.clip(v * 3.1, 0, 3.1)), edge=.006, strands=.013, freq=34, swirl=.55, rag=.13, drop=[(0, 0), (44, 0), (54, .060), (70, .092), (100, .100), (180, .082)], flare=.012, part_x=.55, tint=0, paint=hairp('#17100c', '#3b271b'), rough=.62)
     return bd, [*face(bd, '#c89a78', '#5b4128', lips=.42, liner=.75), t, b, c, r, hr, shoes(bd, paint=shoep('#e6dfd0', '#c9a36b', '#f5f1e6', stripe='#b8382a'))], 1024, dict(detail=1.0)
 @cast
 def josip():
     bd = person(blend((MIX('male', 'old', 'average', 'max', .85, .1, .05), .62), (MIX('male', 'old', 'max', 'average', .85, .1, .05), .38)), 1.76); bd.hem = bd.waist - .03; b = pants(bd, bd.waist + .03, flare=.018, knee=.012, expand=.07, paint=trousers('#2c3a4c', False, belt=None)); sw = top(bd, bd.hem, ease=.012, expand=.07, paint=shirtp('#c9bfa8', placket=False, pat=lambda bd, P, o, a: np.where(((a == 0) & ((np.abs(P[:, 0]) < .13) & (P[:, 1] < bd.J['chest'][1] + .115) | (P[:, 1] < bd.J['spine'][1] + .06) | ((np.abs(np.abs(P[:, 0]) - .092) < .019) & (P[:, 1] > bd.J['chest'][1] + .1))))[:, None], hexc('#2c3a4c') * cloth(P, .10, 40), o * (.94 + .06 * np.sin(P[:, 1] * 700))[:, None])))
-    r = collar(bd, sw, 'roll', h=.052, paint=RIB('#c3b89f')); cap = hull(bd, BEANIE, .017, edge=.010, strands=.003, freq=90, swirl=0, name='hat', tint=0, t0=560, t1=70, paint=plain('#4a2b28', .1, 120, lambda bd, P, N, W: np.sin(np.arctan2(P[:, 0], P[:, 2] - bd.C[2]) * 62) * .0009)); hr = hull(bd, SHORT, .008, strands=.004, tint=0, t0=300, t1=40, paint=hairp('#8d867b', '#c9c3b8'))
+    r = collar(bd, sw, 'roll', h=.036, paint=RIB('#c3b89f')); cap = hull(bd, BEANIE, .017, edge=.010, strands=.003, freq=90, swirl=0, name='hat', tint=0, t0=560, t1=70, paint=plain('#4a2b28', .1, 120, lambda bd, P, N, W: np.sin(np.arctan2(P[:, 0], P[:, 2] - bd.C[2]) * 62) * .0009)); hr = hull(bd, SHORT, .008, strands=.004, tint=0, t0=300, t1=40, paint=hairp('#8d867b', '#c9c3b8'))
     return bd, [*face(bd, '#bf8d6d', '#5a6f78', brow='#a39c90', age=.9, blush=.7, thickb=1.35), sw, b, r, hr, cap, beard(bd, .017, tint=0, paint=hairp('#9a9388', '#dcd6ca')), shoes(bd, .15, ease=.010, paint=shoep('#3b2a1e', '#1d1714', '#6b4d33'))], 1024, dict(detail=.8)
 @cast
 def lidia():
     bd = person(blend((MIX('female', 'old', 'average', 'average', .85, .05, .1), .5), (MIX('female', 'old', 'average', 'min', .85, .05, .1), .25), (MIX('female', 'young', 'average', 'average', .85, .05, .1), .25)), 1.68); bd.hem = bd.waist - .035; b = pants(bd, bd.waist, flare=.012, paint=trousers('#2a2528', True)); t = top(bd, bd.hem, ease=.017, expand=.06, colliders=cv(b), paint=leather('#b08a5c', '#c39c6c', lap=lambda bd: bd.J['spine'][1] + .13, shirt='#4b2030', open_=.046, btn=('#3c2a1c', (-.035, .035)), pock=False)); sk = skirt(bd, bd.waist + .004, bd.J['shinL'][1] - .06, flare=.10, ease=.020, colliders=cv(b), paint=plain('#b08a5c', .10, 40, fn=lambda bd, P, N, o: mix(o, o * .45, line(P[:, 0] - .02, .002) * (P[:, 2] > 0))))
-    bt = band(bd, bd.waist - .030, bd.waist + .016, [t.V], paint=plain('#7d5c39')); c = collar(bd, t, 'fold', h=.050, spread=.062, gap=.38, point=.018, paint=plain('#a37e52')); r = collar(bd, t, 'roll', h=.062, paint=RIB('#4b2030')); hr = hull(bd, SLICK, .020, strands=.006, tint=0, paint=hairp('#5f5751', '#b9b0a6'), rough=.5); bn = blob(bd.C + [0, .045, -.118], .040, 'head', wob=.22, tint=0, paint=hairp('#5f5751', '#b9b0a6'))
+    bt = band(bd, bd.waist - .030, bd.waist + .016, [t.V], paint=plain('#7d5c39')); c = collar(bd, t, 'fold', h=.050, spread=.062, gap=.38, point=.018, paint=plain('#a37e52')); r = collar(bd, t, 'roll', h=.046, paint=RIB('#4b2030')); hr = hull(bd, SLICK, .020, strands=.006, tint=0, paint=hairp('#5f5751', '#b9b0a6'), rough=.5); bn = blob(bd.C + [0, .045, -.118], .040, 'head', wob=.22, tint=0, paint=hairp('#5f5751', '#b9b0a6'))
     return bd, [*face(bd, '#cfa384', '#46545a', brow='#4a403a', lips=.62, liner=.8, age=.55), t, sk, b, bt, c, r, hr, bn, shoes(bd, .09, paint=shoep('#33201c', '#15100e'))], 1024, dict(detail=.8)
 @cast
 def tancredi():
@@ -237,7 +245,7 @@ def oldman():
     return civ(blend((MIX('male', 'old', 'min', 'average', .85, .1, .05), .6), (MIX('male', 'old', 'average', 'max', .85, .1, .05), .4)), 1.69, w, '#c39272', [lambda bd: hull(bd, SHORT, .008, t0=240, tint=0, strands=.003, paint=hairp('#aaa297', '#dcd6cc')), cap, lambda bd: visor(bd, bd.eyey + .054, r=.090, out=.036, drop=.018, wid=.95, tint=3, paint=plain('#b0b0b0'))], age=1., brow='#b3aba0', blush=.6)
 @cast
 def girl():
-    def w(bd): bd.hem = bd.J['hips'][1] + .055; b = pants(bd, bd.waist, flare=.055, knee=-.006, tint=2, expand=.04, paint=denim('#c4c4c4', '#f4f4f4', belt='#7c4a2a')); t = top(bd, bd.hem, ease=.015, expand=.05, tint=1, pin_cuffs=True, pin_hem=True, colliders=cv(b), paint=knit('#e6e6e6', [(.12, .016, '#8f8f8f'), (.075, .012, '#ffffff'), (.03, .016, '#6f6f6f')])); return [b, t, collar(bd, t, 'roll', h=.050, tint=1, paint=plain('#d8d8d8')), shoes(bd, .09, paint=shoep('#7b4a2c', '#2b1b12'))]
+    def w(bd): bd.hem = bd.J['hips'][1] + .055; b = pants(bd, bd.waist, flare=.055, knee=-.006, tint=2, expand=.04, paint=denim('#c4c4c4', '#f4f4f4', belt='#7c4a2a')); t = top(bd, bd.hem, ease=.015, expand=.05, tint=1, pin_cuffs=True, pin_hem=True, colliders=cv(b), paint=knit('#e6e6e6', [(.12, .016, '#8f8f8f'), (.075, .012, '#ffffff'), (.03, .016, '#6f6f6f')])); return [b, t, collar(bd, t, 'roll', h=.036, tint=1, paint=plain('#d8d8d8')), shoes(bd, .09, paint=shoep('#7b4a2c', '#2b1b12'))]
     return civ(MIX('female', 'young', 'average', 'min', .7, .2, .1), 1.67, w, '#d0a383', lambda bd: hull(bd, PARTED, .018, edge=.005, strands=.010, freq=36, swirl=.3, rag=.07, over=[bd.topp], t0=600, t1=80, drop=[(0, 0), (48, 0), (60, .17), (90, .215), (180, .235)], flare=.014, part_x=0, paint=hairp('#8f8f8f', '#e2e2e2')), lips=.5, liner=.7)
 @cast
 def lady():
@@ -250,6 +258,33 @@ def widow():
     return civ(blend((MIX('female', 'old', 'average', 'max', .9, .05, .05), .6), (MIX('female', 'old', 'min', 'average', .9, .05, .05), .4)), 1.58, w, '#c99b7d', scarf, age=1., brow='#8d847a', lips=.2, liner=.2)
 def legs(bd, tone): V = bd.V; q, f = region(V, bd.tF, (V[:, 1] < bd.J['shinL'][1] + .10) & (V[:, 1] > .04)); return Part('legs', V[q], f, bd.W[q], 260, 40, frames='legs', dens=.6, paint=plain(tone, .02), rough=.6)
 
+# ---------- more of the town ----------
+@cast
+def sailor():
+    def w(bd): bd.hem = bd.J['hips'][1] + .02; b = pants(bd, bd.waist, flare=.045, knee=.002, tint=2, paint=trousers('#c4c4c4', True)); t = top(bd, bd.hem, ease=.015, expand=.07, tint=0, pin_hem=True, pin_cuffs=True, colliders=cv(b), paint=knit('#e9e4d6', [(-.17 + i * .034, .006, '#27364f') for i in range(12)], rib=140)); return [b, t, collar(bd, t, 'roll', h=.030, paint=RIB('#e9e4d6')), shoes(bd, .08, paint=shoep('#2a211c', '#120d0b'))]
+    return civ(MIX('male', 'young', 'max', 'average', .7, .2, .1), 1.79, w, '#b9855f', [lambda bd: hull(bd, SHORT, .009, strands=.004, t0=260, paint=hairp('#8a8a8a', '#d8d8d8')), lambda bd: hull(bd, [(0, .058), (40, .052), (75, .036), (100, .022), (180, .004)], .017, edge=.010, strands=.002, freq=80, swirl=0, name='hat', tint=0, t0=420, t1=60, paint=plain('#26324a', .1, 120))], stub=.45)
+@cast
+def biker():
+    def w(bd): bd.hem = bd.waist - .02; b = pants(bd, bd.waist, flare=.006, knee=-.002, expand=.04, tint=2, paint=denim('#b9b9b9', '#ededed', belt='#1a1512')); t = top(bd, bd.hem, ease=.017, expand=.08, pin_hem=True, pin_cuffs=True, colliders=cv(b), paint=leather('#1d1b1b', '#57504a', lap=lambda bd: bd.J['chest'][1] - .02, shirt='#cfc8b8', open_=.050)); return [b, t, collar(bd, t, 'fold', h=.034, spread=.045, gap=.40, point=.022, paint=plain('#1f1c1c')), shoes(bd, .13, ease=.010, paint=shoep('#191615', '#0b0a09'))]
+    return civ(MIX('male', 'young', 'average', 'min', .75, .15, .1), 1.82, w, '#c79a78', lambda bd: hull(bd, SLICK, .026, strands=.010, freq=30, t0=420, paint=hairp('#8a8a8a', '#d8d8d8')), stub=.35)
+@cast
+def gentleman():
+    def w(bd): bd.hem = bd.waist - .03; b = pants(bd, bd.waist, flare=.016, paint=trousers('#35322f')); s = skirt(bd, bd.waist + .02, bd.J['shinL'][1] - .02, flare=.14, ease=.030, tint=1, colliders=cv(b), paint=COATS(G1)); t = top(bd, bd.hem, ease=.022, expand=.06, tint=1, colliders=cv(b), paint=suit(G1, '#ece6d6', '#3a2f45')); return [b, s, t, band(bd, bd.waist - .026, bd.waist + .010, [t.V], tint=1, paint=plain('#c2c2c2')), collar(bd, t, 'fold', h=.040, spread=.050, gap=.34, point=.014, tint=1, paint=plain('#d4d4d4')), shoes(bd, .08, paint=shoep('#2a1a13', '#0f0b09'))]
+    def hat(bd): return lathe(bd, [(.128, -.004), (.130, .000), (.094, .004), (.088, .008), (.087, .050), (.083, .082), (.060, .092), (.030, .084), (.002, .082)], bd.eyey + .058, tilt=-.07, tint=3, t0=300, t1=60, paint=plain('#bdbdbd', .08, 90, fn=lambda bd, P, N, o: mix(o, o * .35, ss(bd.eyey + .088, bd.eyey + .086, P[:, 1]) * (np.hypot(P[:, 0], P[:, 2] - bd.C[2]) < .118))))
+    return civ(blend((MIX('male', 'old', 'average', 'average', .85, .1, .05), .7), (MIX('male', 'young', 'average', 'max', .85, .1, .05), .3)), 1.78, w, '#c4957a', [lambda bd: hull(bd, SHORT, .008, t0=240, tint=0, strands=.003, paint=hairp('#5b534b', '#8f867b')), hat, lambda bd: beard(bd, .007, True, t0=140, t1=20, tint=0, paint=hairp('#4f463e', '#83796d'))], age=.7)
+@cast
+def waitress():
+    def w(bd): bd.hem = bd.waist - .03; t = top(bd, bd.hem, ease=.011, expand=.05, tint=0, paint=shirtp('#ece6d8')); s = skirt(bd, bd.waist, bd.J['shinL'][1] + .04, flare=.10, ease=.014, tint=2, paint=plain('#cfcfcf', .06, 60, fn=lambda bd, P, N, o: mix(o, hexc('#f0ebdf'), ((np.abs(P[:, 0]) < .125) & (P[:, 2] > 0) & (P[:, 1] > bd.J['shinL'][1] + .10)) * 1.))); return [t, s, band(bd, bd.waist - .022, bd.waist + .010, [t.V, s.V], ease=.004, paint=plain('#efeadd')), collar(bd, t, 'fold', h=.030, spread=.036, gap=.30, point=.012, paint=plain('#efe9dc')), legs(bd, '#9a745f'), shoes(bd, .055, paint=shoep('#1d1815', '#0f0c0a'))]
+    return civ(MIX('female', 'young', 'average', 'average', .7, .2, .1), 1.68, w, '#c8987a', [lambda bd: hull(bd, SLICK, .018, strands=.007, freq=36, t0=420, t1=60, paint=hairp('#8a8a8a', '#dedede')), lambda bd: blob(bd.C + np.array([0, .035, -.105]) * bd.k, np.array([.034, .034, .030]) * bd.k, 'head', tint=3, paint=hairp('#8a8a8a', '#d0d0d0'), wob=.25)], lips=.55, liner=.6)
+@cast
+def runner():
+    def w(bd): bd.hem = bd.J['hips'][1] + .04; b = pants(bd, bd.waist, flare=.004, knee=.006, expand=.07, tint=1, paint=trousers('#d6d6d6', False, stripe='#f6f2e8', belt=None)); t = top(bd, bd.hem, ease=.014, expand=.08, tint=1, pin_hem=True, pin_cuffs=True, colliders=cv(b), paint=track('#d6d6d6', '#f6f2e8', '#b9b9b9')); return [b, t, collar(bd, t, 'fold', h=.036, spread=.028, gap=.36, point=.004, tint=1, paint=plain('#c2c2c2')), shoes(bd, paint=shoep('#e9e4d8', '#b98f5a', '#ffffff', stripe='#31507a'))]
+    return civ(MIX('female', 'young', 'max', 'min', .7, .2, .1), 1.72, w, '#bd8a68', [lambda bd: hull(bd, SLICK, .015, strands=.006, freq=36, t0=420, t1=60, paint=hairp('#8a8a8a', '#dedede')), lambda bd: blob(bd.C + np.array([0, -.030, -.118]) * bd.k, np.array([.020, .075, .020]) * bd.k, 'head', tint=3, paint=hairp('#8a8a8a', '#d0d0d0'), wob=.3)], lips=.4)
+@cast
+def priest():
+    def w(bd): bd.hem = bd.waist - .03; s = skirt(bd, bd.waist + .02, .055, flare=.15, ease=.020, paint=plain('#201f22', .08, 45, fn=lambda bd, P, N, o: mix(o, hexc('#4a464a'), (np.hypot(P[:, 0], np.mod(P[:, 1], .045) - .022) < .006) * (P[:, 2] > 0) * 1.))); t = top(bd, bd.hem, ease=.014, expand=.06, paint=plain('#201f22', .08, 45, fn=lambda bd, P, N, o: mix(o, hexc('#4a464a'), (np.hypot(P[:, 0], np.mod(P[:, 1], .045) - .022) < .006) * (P[:, 2] > bd.J['chest'][2] + .02) * 1.))); return [s, t, band(bd, bd.waist - .030, bd.waist + .014, [t.V, s.V], ease=.005, paint=plain('#2b2a2e')), collar(bd, t, 'roll', h=.030, paint=plain('#e9e4d8', .02)), shoes(bd, .06, paint=shoep('#17130f', '#0c0a08'))]
+    return civ(blend((MIX('male', 'old', 'average', 'average', .9, .05, .05), .7), (MIX('male', 'old', 'average', 'max', .9, .05, .05), .3)), 1.73, w, '#c99b80', lambda bd: hull(bd, SHORT, .010, strands=.004, t0=380, tint=0, paint=hairp('#8f887e', '#d0c9bd')), age=.9, blush=.6)
+
 if __name__ == '__main__':
     for n in sys.argv[1:] or CAST:
-        t = time.time(); bd, parts, size, spec = CAST[n](); t1 = time.time() - t; bake(n, bd, parts, size, spec); print(f'   {n}: tailoring {t1:.1f}s', flush=True)
+        t = time.time(); bd, parts, size, spec = CAST[n](); t1 = time.time() - t; bake(n, bd, groom(bd, parts, size < 1024), size, spec); print(f'   {n}: tailoring {t1:.1f}s', flush=True)

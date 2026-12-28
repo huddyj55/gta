@@ -156,12 +156,12 @@ def collar(bd, topp, kind='fold', h=0.045, spread=0.05, gap=0.35, t0=320, t1=40,
     th0 = np.arctan2(R[:, 0] - c[0], R[:, 2] - c[2]); o = np.argsort(th0); n = 96; th = np.linspace(-np.pi, np.pi, n, endpoint=False)
     f = lambda q: np.interp(th, np.concatenate([th0[o] - 2 * np.pi, th0[o], th0[o] + 2 * np.pi]), np.tile(q[o], 3)); ring = np.stack([f(R[:, 0]), f(R[:, 1]), f(R[:, 2])], 1); out = nrm((ring - c) * [1, 0, 1])
     nk = bd.headV; nc = lambda yy: np.array([0, yy, np.interp(yy, [J['neck'][1], J['head'][1]], [J['neck'][2] - .005, J['head'][2] - .018])])
-    rows = []; qn = bd.V[np.unique(bd.bodyF)]; wn = bd.W[np.unique(bd.bodyF)]; qn = qn[(wn[:, B['neck']] + wn[:, B['head']] > .25) & (np.abs(qn[:, 0]) < .085 * k)]
+    rows = []; qn = bd.V[np.unique(bd.bodyF)]; wn = bd.W[np.unique(bd.bodyF)]; qn = qn[(wn[:, B['neck']] + wn[:, B['head']] > .55) & (np.abs(qn[:, 0]) < .070 * k)]
     def hug(P, yy, off, amt):                          # pull a ring towards the neck surface at a height
         c2 = nc(yy); sl = qn[np.abs(qn[:, 1] - yy) < .014 * k]; u = np.stack([np.sin(th), np.cos(th)], 1); r = ((sl[:, [0, 2]] - c2[[0, 2]]) @ u.T).max(0) + off; Q = np.stack([np.sin(th) * r, P[:, 1], c2[2] + np.cos(th) * r], 1); return lerp(P, Q, amt)
     if kind == 'roll':
-        for a, b in ((-.004, 0), (.006, .3), (.008, .7), (.010, 1), (.013, 1.05), (.016, .95), (.016, .55), (.013, .25), (.006, .15)): rows.append(hug(ring + [0, h * b, 0], c[1] + h * b, .003 + a, min(1, .25 + b)))
-        W = np.zeros((n * len(rows), 23)); vv = np.repeat([0, .3, .7, 1, 1, .95, .55, .25, .15], n); W[:, B['neck']] = .35 + .5 * vv; W[:, B['chest']] = .65 - .5 * vv
+        for a, b in ((-.004, 0), (.003, .3), (.003, .7), (.004, 1), (.007, 1.05), (.010, .95), (.011, .55), (.010, .25), (.004, .15)): rows.append(hug(ring + [0, h * b, 0], c[1] + h * b, .003 + a, min(1, .25 + b)))
+        W = np.zeros((n * len(rows), 23)); vv = np.repeat([0, .3, .7, 1, 1, .95, .55, .25, .15], n); W[:, B['neck']] = .45 + .5 * vv; W[:, B['chest']] = .55 - .5 * vv
     else:
         op = ss(gap * .4, gap, np.abs(th)) if gap else np.ones(n)            # opens at the throat
         pt = np.exp(-((np.abs(th) - gap - .25) / .28) ** 2) * point; S = (spread + pt)[:, None] if kind == 'fold' else 0
@@ -174,7 +174,7 @@ def collar(bd, topp, kind='fold', h=0.045, spread=0.05, gap=0.35, t0=320, t1=40,
                 for _ in range(3): d, i = tr.query(P); s = ((P - bV[i]) * topp.N[i]).sum(1); P += topp.N[i] * np.maximum(0, .007 - s)[:, None]
                 rows.append(P)
             d, i = tr.query(rows[-1]); rows.append(rows[-1] - topp.N[i] * .006)
-        W = np.zeros((n * len(rows), 23)); W[:, B['chest']] = .8; W[:, B['neck']] = .2
+        W = np.zeros((n * len(rows), 23)); W[:, B['chest']] = .62; W[:, B['neck']] = .38
     G = np.concatenate(rows); m = len(rows); i = np.arange(n); F = []
     for a in range(m - 1):
         f = np.stack([a * n + i, a * n + (i + 1) % n, (a + 1) * n + (i + 1) % n, (a + 1) * n + i], 1)
@@ -207,13 +207,14 @@ def hull(bd, line, thick, edge=.003, n=176, m=48, over=(), rag=.0, strands=0.0, 
     r = np.concatenate([np.full((6, n), r[8].mean()), r]); r = gaussian_filter(r, (2.2, 5), mode=('nearest', 'wrap'))[6:]; r[:7] = lerp(r[6:7].mean(), r[:7], np.linspace(0, 1, 7)[:, None])
     T = thick(az, v[:, None], np.degrees(np.abs(az))) if callable(thick) else thick; prof = np.clip(1 - v[:, None] ** np.interp(np.degrees(np.abs(az)), [0, 40, 70], [3.2, 4, 7])[None], 0, 1) ** .5; t = edge + (T - edge) * prof
     q = np.stack([A * freq / 6.283 + swirl * v[:, None] * np.sign(A + part_x) + seed, v[:, None] * 2.2 + seed * 3 + 0 * A, 0 * A], -1).reshape(-1, 3); st = (np.abs(noise(q) * 2 - 1) * .65 + np.abs(noise(q * [2.7, 1.3, 1]) * 2 - 1) * .35).reshape(E1.shape)
-    P = C + d * (r + (t + strands * (st - .45) * np.clip(v[:, None] * 5, 0, 1) * prof))[..., None]; rows = [P[i] for i in range(m)]
+    t = np.where((v[:, None] > .97) & (name == 'hair'), -.0015, t); P = C + d * (r + (t + strands * (st - .45) * np.clip(v[:, None] * 5, 0, 1) * prof))[..., None]; rows = [P[i] for i in range(m)]
     if lift is not None: rows = [lift(R, az, vv) for R, vv in zip(rows, v)]
     if drop:                                           # hanging hair: outer sheet down, inner sheet back up
         L = np.interp(np.degrees(np.abs(az)), *zip(*drop)); L = L * (1 + .22 * (np.abs(noise(np.stack([az * 5 + seed, 0 * az, 0 * az], 1)) * 2 - 1) - .5)) * (1 + rag * (np.abs((np.arange(n) / 4) % 2 - 1) * 2 - 1)); e = rows[int(m * .86)]; rows = rows[:int(m * .86) + 1]; o = nrm((e - C) * [1, 0, 1]); k = 14; base = e.copy()
         for i in range(1, k + 1):
             u = i / k; s = (st[int(m * .86)] - .45) * strands * 1.5; q2 = np.stack([az * freq / 6.283 + seed, np.full(n, u * 1.7 + 5), 0 * az], 1); s = strands * 1.6 * (np.abs(noise(q2) * 2 - 1) - .4)
             rows.append(base + np.array([0, -1, 0]) * (L * u)[:, None] + o * (flare * np.sin(u * 2.4) - .012 * u ** 3 + s)[:, None] * np.where(L > .005, 1, 0)[:, None])
+        inner = inner and name != 'hair'
         if inner:
             for i in range(k, 0, -4): u = i / k; rows.append(base + np.array([0, -1, 0]) * (L * u * .985)[:, None] + o * (flare * np.sin(u * 2.4) - .012 * u ** 3 - .016))
     if over:
@@ -222,8 +223,27 @@ def hull(bd, line, thick, edge=.003, n=176, m=48, over=(), rag=.0, strands=0.0, 
             for _ in range(4): dd, i = tr.query(rows[a]); sd = ((rows[a] - CVv[i]) * CN[i]).sum(1); rows[a] = rows[a] + CN[i] * np.where(dd < .09, np.maximum(0, (.022 if a < int(m * .86) + 15 else .008) - sd), 0)[:, None]
     G = np.concatenate(rows); mm = len(rows); i = np.arange(n); F = np.concatenate([np.stack([a * n + i, (a + 1) * n + i, (a + 1) * n + (i + 1) % n, a * n + (i + 1) % n], 1) for a in range(mm - 1)]); W = np.zeros((len(G), 23)); W[:, B['head']] = 1; lw = ss(bd.J['neck'][1] + .02, bd.J['neck'][1] - .10, G[:, 1]) * .8; W[:, B['head']] -= lw; W[:, B['chest']] += lw
     p = Part(name, G, F, W, t0, t1, frames='head6', dens=1.05, tint=tint, **kw); cap = int(m * .86) + 1 if drop else m; hi = [0, 4, 9, 16, 24, 32, 38] + ([41] + [cap + j for j in (3, 7, 11, 13)] if drop else [42, 45, 46, 47]); lo = [0, 9, 24, 41 if drop else 46] + ([cap + 6, cap + 13] if drop else [47])
-    if drop and inner: hi += [cap + 14, cap + 15, cap + 17]; lo += [cap + 17]
-    p.low = gridlow(rows, n, True, [(dict(hat=26).get(name, 44) if t0 > 420 else 28 if t0 > 260 else 22, hi if t0 > 260 else [0, 9, 20, 32, 42, 46, 47] if not drop else hi[::2]), (12, lo)], layer_at=cap + 13 if drop else None); return p
+    if drop and inner and name != 'hair': hi += [cap + 14, cap + 15, cap + 17]; lo += [cap + 17]
+    p.rows = rows; p.cap = cap; p.hangs = bool(drop); p.low = gridlow(rows, n, True, [(dict(hat=26).get(name, 44) if t0 > 420 else 28 if t0 > 260 else 22, hi if t0 > 260 else [0, 9, 20, 32, 42, 46, 47] if not drop else hi[::2]), (12, lo)], layer_at=cap + 13 if drop else None); return p
+
+def locks(bd, host, n=170, length=(.05, .11), width=(.016, .030), lift=.004, seed=1, free=.5, straggle=.35, steps=6, short=False):
+    """Cards of hair combed over a host surface and off its edge. Each carries where it is across and along the strand; the game draws the strands."""
+    rg = np.random.default_rng(seed); C = bd.C; keep = host.V[:, 1] > -9; A = host.V[host.T]; ar = np.linalg.norm(np.cross(A[:, 1] - A[:, 0], A[:, 2] - A[:, 0]), axis=1); cen = A.mean(1); q = nrm(cen - C); fn = nrm(np.cross(A[:, 1] - A[:, 0], A[:, 2] - A[:, 0])); out = (fn * q).sum(1) > .15
+    if short: w = ar * out
+    else: w = ar * out * (1 + 1.4 * ss(.4, -.2, q[:, 1])) * (1 + .8 * ss(.2, .9, q[:, 2]))
+    pick = rg.choice(len(w), n, p=w / w.sum()); tr = cKDTree(host.V); V, N, F, U, R = [], [], [], [], []; part = np.array([.03 if not short else 0, 1, .15]); base = 0
+    for c in range(n):
+        t = pick[c]; b = rg.dirichlet([1, 1, 1]); p = (A[t] * b[:, None]).sum(0); L = rg.uniform(*length); wd = rg.uniform(*width); off = lift * rg.uniform(.4, 1.6); ph = rg.uniform(0, 6.28); nn = host.N[host.T[t]].mean(0); root = p.copy(); d = None; line_, nor = [], []
+        for i in range(steps + 1):
+            dd, j = tr.query(p); nn = nrm(nn * .4 + host.N[j] * .6); rel = p - C; flow = np.array([np.sign(rel[0] - .012) * .9 * ss(.2, .9, nrm(rel)[1]), -1.0, -.55 * ss(.3, .95, nrm(rel)[1]) - .15]); flow = flow - nn * (flow @ nn) * (1 if dd < .02 else free); flow = nrm(flow); side = np.cross(nn, flow); flow = nrm(flow + side * np.sin(ph + i * .8) * straggle); d = flow if d is None else nrm(d * .55 + flow * .45)
+            line_.append(p.copy()); nor.append(nn); p = p + d * L / steps; dd, j = tr.query(p); sd = (p - host.V[j]) @ host.N[j]
+            if dd < .022: p = p + host.N[j] * (off * (1 + .8 * i / steps) - sd) * (1 if sd < off else .5)
+        for i, (P, n0) in enumerate(zip(line_, nor)):
+            T_ = nrm(line_[min(i + 1, steps)] - line_[max(i - 1, 0)]); B_ = nrm(np.cross(n0, T_)); u = i / steps; ww = wd * (.75 + .5 * u - .55 * u ** 3) / 2
+            for sgn in (-1, 1): V.append(P + B_ * ww * sgn - n0 * .0012); N.append(nrm(n0 + B_ * sgn * .45)); U.append([(sgn + 1) / 2, u]); R.append(root)
+        for i in range(steps): a = base + i * 2; F += [[a, a + 1, a + 3], [a, a + 3, a + 2]]
+        base += (steps + 1) * 2
+    V = np.array(V); W = host.W[tr.query(V)[1]]; P_ = Part('locks', V, np.array(F), W, 10 ** 6, 0, frames='head6', tint=host.tint, paint=host.paint); P_.N = np.array(N); P_.card = np.array(U); P_.root = np.array(R); P_.host = host; return P_
 
 def lathe(bd, prof, y0, tilt=0, sx=1.0, sz=1.22, cz=-.004, n=48, name='hat', bone='head', t0=260, t1=50, warp=None, **kw):
     th = np.linspace(-np.pi, np.pi, n, endpoint=False); P = []; k = bd.k
@@ -260,7 +280,10 @@ def band(bd, y0, y1, colliders, ease=.006, n=64, name='belt', t0=150, t1=30, **k
 
 def head(bd, cut, t0=1300, t1=150, **kw):
     from trimesh.ray.ray_pyembree import RayMeshIntersector
-    V = bd.V; q, f = region(V, bd.bodyF, (V[:, 1] > cut) & (bd.W[:, [B['clavL'], B['clavR'], B['armL'], B['armR']]].sum(1) < .97) & (np.abs(V[:, 0]) < .115 * bd.k)); solid = np.concatenate([tri(bd.bodyF)] + [tri(e) for e in bd.eF]); rm = RayMeshIntersector(trimesh.Trimesh(V, solid, process=False)); g = V[q]; c = g[f].mean(1); n = nrm(np.cross(g[f[:, 2]] - g[f[:, 0]], g[f[:, 3]] - g[f[:, 1]])); k = 96; h = np.random.default_rng(1).normal(size=(len(c), k, 3)); h = nrm(nrm(h) + n[:, None] * 1.01); vis = (~rm.intersects_any(np.repeat(c + n * .0006, k, 0), h.reshape(-1, 3))).reshape(-1, k).mean(1); f = f[vis > .045]; u = np.unique(f); r = np.full(len(g), -1); r[u] = np.arange(len(u)); return Part('head', g[u], r[f], bd.W[q][u], t0, t1, frames='face', dens=1.75, rough=.62, **kw)
+    V = bd.V; q, f = region(V, bd.bodyF, (V[:, 1] > cut) & (bd.W[:, [B['clavL'], B['clavR'], B['armL'], B['armR']]].sum(1) < .97) & (np.abs(V[:, 0]) < .115 * bd.k)); solid = np.concatenate([tri(bd.bodyF)] + [tri(e) for e in bd.eF]); rm = RayMeshIntersector(trimesh.Trimesh(V, solid, process=False)); g = V[q]; c = g[f].mean(1); n = nrm(np.cross(g[f[:, 2]] - g[f[:, 0]], g[f[:, 3]] - g[f[:, 1]])); k = 96; h = np.random.default_rng(1).normal(size=(len(c), k, 3)); h = nrm(nrm(h) + n[:, None] * 1.01); vis = (~rm.intersects_any(np.repeat(c + n * .0006, k, 0), h.reshape(-1, 3))).reshape(-1, k).mean(1); f = f[vis > .045]; u = np.unique(f); r = np.full(len(g), -1); r[u] = np.arange(len(u)); p = Part('head', g[u], r[f], bd.W[q][u], t0, t1, frames='face', dens=1.75, rough=.62, **kw); P = p.V; k = bd.k; e = bd.eyes[0]; m = bd.mouth
+    q = P - np.stack([np.where(P[:, 0] > 0, 1, -1) * abs(e[0]), np.full(len(P), e[1]), np.full(len(P), e[2])], 1); de = np.linalg.norm(q, axis=1) / bd.eye_r; up = q[:, 1] / np.maximum(1e-6, np.linalg.norm(q, axis=1)); lid = ss(1.62, 1.16, de) * ss(-.02, .16, up) * (P[:, 2] > e[2]); y = P[:, 1] - m[1]; jaw = ss(.0006, -.0016, y + .0006) * ss(-.075 * k, -.030 * k, y) * ss(bd.C[2] - .005, bd.C[2] + .045, P[:, 2]) * ss(.060 * k, .030 * k, np.abs(P[:, 0])); p.fid = np.where(lid > .04, 20 + np.round(lid * 20), np.where(jaw > .03, 50 + np.round(jaw * 60), 0)).astype(int); bd.facej = [float(abs(e[0])), float(e[1]), float(e[2]), float(bd.eyey - .030 * k), float(bd.C[2] + .004)]; return p
+def mouth(bd):
+    m = bd.mouth; return blob(np.array([0, m[1] - .001, m[2] - .017 * bd.k]), np.array([.021, .0085, .010]) * bd.k, 'head', name='mouth', t0=60, t1=8, paint=lambda bd_, P, N, W, honly=False: (np.tile([.16, .05, .045], (len(P), 1)), None, None))
 def fingers(bd):
     """Which finger each body vertex belongs to (1-5 left, 6-10 right, thumb first) and, per finger: knuckle, direction, length, the way it curls, root of the thumb."""
     b = Body.base; w = np.zeros((len(bd.V), 11)); T = []
@@ -303,6 +326,7 @@ def simplify(p, n):
 
 def bake(name, bd, parts, size, spec):
     charts = {}; lods = [[], []]; t0 = time.time()
+    cards = [p for p in parts if hasattr(p, 'card')]; parts = [p for p in parts if not hasattr(p, 'card')]
     for pi, p in enumerate(parts):
         fr, dirs = frames_for(p.frames, bd); tr = cKDTree(p.V)
         for l, n in ((0, p.t0), (1, p.t1)):
@@ -350,22 +374,24 @@ def bake(name, bd, parts, size, spec):
     # paint
     col = np.zeros((size, size, 3)); nm = np.tile([.5, .5, 1.], (size, size, 1)); rgh = np.zeros((size, size)); done = np.zeros((size, size), bool); out = []
     for l in (0, 1):
-        VV, NN, UV, WW, TT, TI, FI = [], [], [], [], [], [], []; base = 0
+        VV, NN, UV, WW, TT, TI, FI = [], [], [], [], [], [], []; base = 0; HU = []; SU = []
         for pi, V, T, N, W, s, d, fi in lods[l]:
             p = parts[pi]
             for key in sorted(set(zip(s.tolist(), d.tolist()))):
-                c = charts[(pi,) + key]; m = (s == key[0]) & (d == key[1]); t = T[m]; q = np.unique(t); r = np.full(len(V), -1); r[q] = np.arange(len(q)); sc = ppm * c['dens']; px = np.stack([(V[q] @ c['U'] - c['lo'][0]) * sc + c['x'], (V[q] @ c['V'] - c['lo'][1]) * sc + c['y']], 1); VV.append(V[q]); NN.append(N[q]); WW.append(W[q]); UV.append(px / size); TT.append(r[t] + base); TI.append(np.tile([p.tint, int(p.rough * 255)], (len(q), 1))); FI.append(fi[q]); base += len(q)
+                c = charts[(pi,) + key]; m = (s == key[0]) & (d == key[1]); t = T[m]; q = np.unique(t); r = np.full(len(V), -1); r[q] = np.arange(len(q)); sc = ppm * c['dens']; px = np.stack([(V[q] @ c['U'] - c['lo'][0]) * sc + c['x'], (V[q] @ c['V'] - c['lo'][1]) * sc + c['y']], 1); VV.append(V[q]); NN.append(N[q]); WW.append(W[q]); UV.append(px / size); TT.append(r[t] + base); TI.append(np.tile([p.tint, int(p.rough * 255)], (len(q), 1))); FI.append(fi[q]); SU.append(np.zeros(len(q), int)); HU.append((pi, V[q], px / size)); base += len(q)
                 if l == 0: raster(px, r[t], V[q], N[q], p, ao[pi], c, col, nm, rgh, done, bd, spec, size)
-        out.append((np.concatenate(VV), np.concatenate(NN), np.concatenate(UV), np.concatenate(WW), np.concatenate(TT), np.concatenate(TI), np.concatenate(FI)))
+        for p in cards if l == 0 else []:
+            h = parts.index(p.host); hv = np.concatenate([a for k, a, _ in HU if k == h]); hu = np.concatenate([b for k, _, b in HU if k == h]); m = len(p.V); VV.append(p.V); NN.append(p.N); UV.append(hu[cKDTree(hv).query(p.root)[1]]); WW.append(p.W); TT.append(p.T + base); TI.append(np.tile([p.tint, int(p.rough * 255)], (m, 1))); FI.append(np.round(128 + p.card[:, 1] * 127).astype(int)); SU.append(np.round(p.card[:, 0] * 255).astype(int)); base += m
+        out.append((np.concatenate(VV), np.concatenate(NN), np.concatenate(UV), np.concatenate(WW), np.concatenate(TT), np.concatenate(TI), np.concatenate(FI), np.concatenate(SU)))
     # bleed edges outward
     from scipy.ndimage import distance_transform_edt
     _, (iy, ix) = distance_transform_edt(~done, return_indices=True); col = col[iy, ix]; nm = nm[iy, ix]; rgh = rgh[iy, ix]
     img = lambda a: Image.fromarray((np.clip(a[::-1], 0, 1) * 255 + .5).astype(np.uint8)); img(col).save(f'{OUT}/{name}.jpg', quality=88, subsampling=0); nr = nm.copy(); nr[..., 2] = rgh; img(nr).save(f'{OUT}/{name}_n.jpg', quality=88, subsampling=0)
     J = np.array([bd.J[n] for n in BONES]); L = []
-    for V, N, U, W, T, TI, FI in out:
+    for V, N, U, W, T, TI, FI, SU in out:
         top4 = np.argsort(-W, 1)[:, :4]; w = np.take_along_axis(W, top4, 1); w = w / w.sum(1, keepdims=True); wi = np.round(w * 255).astype(int); wi[:, 0] += 255 - wi.sum(1); b = lambda a, t: base64.b64encode(np.ascontiguousarray(a, t).tobytes()).decode()
-        L.append(dict(n=len(V), t=len(T), p=b(np.round(V * 16000).clip(-32767, 32767), '<i2'), nr=b(np.round(N * 127), 'i1'), uv=b(np.round(U * 65535).clip(0, 65535), '<u2'), j=b(top4, 'u1'), w=b(wi, 'u1'), ti=b(TI, 'u1'), fi=b(FI, 'u1'), i=b(T, '<u2')))
-    json.dump(dict(name=name, joints=np.round(J, 4).tolist(), height=float(bd.top), hand=getattr(bd, 'hand', None), lods=L), open(f'{OUT}/{name}.json', 'w')); print(f'{name}: tris {len(out[0][4])}/{len(out[1][4])} px/m {ppm:.0f} bake {time.time() - t0:.1f}s', flush=True)
+        L.append(dict(n=len(V), t=len(T), p=b(np.round(V * 16000).clip(-32767, 32767), '<i2'), nr=b(np.round(N * 127), 'i1'), uv=b(np.round(U * 65535).clip(0, 65535), '<u2'), j=b(top4, 'u1'), w=b(wi, 'u1'), ti=b(TI, 'u1'), fi=b(FI, 'u1'), su=b(SU, 'u1'), i=b(T, '<u2')))
+    json.dump(dict(name=name, joints=np.round(J, 4).tolist(), height=float(bd.top), hand=getattr(bd, 'hand', None), face=getattr(bd, 'facej', None), lods=L), open(f'{OUT}/{name}.json', 'w')); print(f'{name}: tris {len(out[0][4])}/{len(out[1][4])} px/m {ppm:.0f} bake {time.time() - t0:.1f}s', flush=True)
 
 def soft(p, i, w, P, Vm, Rm, dV, dR):
     I3 = np.eye(3) * 2e-7

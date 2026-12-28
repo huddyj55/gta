@@ -13,9 +13,10 @@ export const U = {
 export const GLINT = `uniform vec4 uWL[WETL]; uniform vec3 uWC[WETL]; uniform float uWN;
 vec3 glints(vec3 p,vec3 n,float r){ vec3 V=normalize(cameraPosition-p),T=normalize(vec3(V.x,0.,V.z)+1e-5),s=vec3(0.); T=normalize(T-n*dot(T,n)); float a=r*r,a2=a*a; for(int i=0;i<WETL;i++){ if(float(i)>=uWN) break; vec3 l=uWL[i].xyz-p; float d2=dot(l,l)+.6; l*=inversesqrt(d2); vec3 h=normalize(l+V); float nh=max(dot(n,h),0.),vh=max(dot(V,h),0.),ht=dot(h,T); vec3 e=h-n*nh-T*ht; float q=nh*nh*a2+ht*ht*.16+dot(e,e)*1.6; s+=uWC[i]*(a2/(3.1416*q*q))*(.03+.97*pow(1.-vh,5.))*max(dot(n,l),0.)/(4.*vh*vh+.05)*uWL[i].w/d2; } return s; }`;
 
-export const SKY_GLSL = `
-uniform vec3 uSunDir,uSunCol,uZen,uHor,uGlow; uniform float uNight;
+export const SKYF = `
 vec3 skyBase(vec3 d){ float y=clamp(d.y,0.,1.), s=dot(d,uSunDir)*.5+.5; vec3 c=mix(uHor,uZen,pow(smoothstep(-.02,.95,y),.52)); float g=pow(1.-y,8.)*(.05+.95*pow(s,4.)); c=mix(c,uGlow,clamp(g*.92,0.,1.)); return c+uGlow*pow(max(s*2.-1.,0.),6.)*.10; }`;
+export const SKY_GLSL = `
+uniform vec3 uSunDir,uSunCol,uZen,uHor,uGlow; uniform float uNight;${SKYF}`;
 const FOG_V_PARS = `
 #ifdef USE_FOG
 varying vec3 vWP;
